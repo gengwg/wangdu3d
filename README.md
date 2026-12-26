@@ -14,6 +14,8 @@ No build step. Serve `site/` with any static server:
 cd site && python3 -m http.server 8123
 ```
 
+Merging to `main` deploys to GitHub Pages. For Cloudflare, run `npx wrangler deploy`.
+
 Three.js and the fonts load from public CDNs, so it needs an internet connection.
 
 ## Files · 文件
