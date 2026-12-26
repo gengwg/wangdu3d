@@ -33,7 +33,7 @@ async function boot() {
   const size = () => { renderer.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.fov = cam.aspect < .8 ? 78 : 66; cam.updateProjectionMatrix(); }; addEventListener('resize', size); size();
   const data = await loadCity(); i18n.names = data.en || {};
   const all = SIGNS.join('') + PLACES.map(p => p.n).join('') + '福春回大地千山秀满人间户新家和万事兴' + [...new Set(data.roads.map(r => r.n))].join('');
-  await Promise.race([Promise.all(['900 40px "Noto Sans SC"', '700 40px "Noto Sans SC"', '900 40px "Noto Serif SC"'].map(f => document.fonts.load(f, all))).catch(() => { }), new Promise(r => setTimeout(r, 5000))]);
+  await Promise.race([Promise.all(['900 40px "Noto Sans SC"', '700 40px "Noto Sans SC"', '900 40px "Noto Serif SC"', '400 40px "Ma Shan Zheng"'].map(f => document.fonts.load(f, all))).catch(() => { }), new Promise(r => setTimeout(r, 5000))]);
   const city = await buildCity(scene, data, step); city.yaomu = [-310, 270];
   await step(.84, '修城隍庙，封汉墓'); const L = buildLandmarks(scene, city);
   const sky = buildSky(scene, renderer, city);
