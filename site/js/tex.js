@@ -49,6 +49,10 @@ export function greyTile() {
   g.fillStyle = 'rgba(15,18,20,.4)'; for (let y = 0; y < 128; y += 16) g.fillRect(0, y, 128, 2);
   noise(g, 128, 128, r, 900, .2); return tex(c);
 }
+// white road railing, 3 m wide: posts, two rails, bars, a yellow reflector
+export function railing() {
+  const [c, g] = cv(512, 192); g.clearRect(0, 0, 512, 192); g.fillStyle = '#eef1f3'; g.fillRect(0, 22, 512, 13); g.fillRect(0, 142, 512, 11); for (let x = 14; x < 512; x += 28) g.fillRect(x, 30, 8, 118); g.fillStyle = '#dfe4e7'; g.fillRect(0, 4, 20, 188); g.fillRect(498, 4, 14, 188); g.fillStyle = '#2f6fb5'; g.fillRect(0, 60, 20, 22); g.fillStyle = '#f0b429'; g.fillRect(0, 92, 20, 14); return tex(c);
+}
 export function field(kind) {
   const [c, g] = cv(256, 256), r = rng(9 + kind.length);
   const base = { farm: '#5d7434', pepper: '#4c6a2f', grass: '#6b8244', earth: '#94826a', yard: '#a09684' }[kind];
@@ -60,11 +64,12 @@ export function field(kind) {
   } else noise(g, 256, 256, r, 9000, .2, '40,46,18', kind === 'grass' ? '160,178,96' : '206,190,160', 3);
   return tex(c);
 }
-export function ballast() {
+export function ballast(slab) { // slab: the concrete track of the high-speed line
   const [c, g] = cv(256, 256), r = rng(13);
-  g.fillStyle = '#7c756c'; g.fillRect(0, 0, 256, 256); noise(g, 256, 256, r, 9000, .4, '40,36,32', '190,180,168', 4);
+  g.fillStyle = slab ? '#a9a8a3' : '#7c756c'; g.fillRect(0, 0, 256, 256); slab ? noise(g, 256, 256, r, 2600, .1, '70,70,68', '215,214,208', 3) : noise(g, 256, 256, r, 9000, .4, '40,36,32', '190,180,168', 4);
+  if (slab) { g.fillStyle = '#bdbcb7'; g.fillRect(58, 0, 140, 256); g.fillStyle = '#7d7c78'; g.fillRect(56, 0, 2, 256); g.fillRect(198, 0, 2, 256); for (let y = 0; y < 256; y += 32) { g.fillStyle = '#a3a29d'; g.fillRect(58, y, 140, 2); for (const x of [89, 163]) { g.fillStyle = '#5d5b57'; g.fillRect(x - 7, y + 9, 17, 8); } } }
   // u across a 5 m bed, sleepers every 0.6 m
-  for (let y = 0; y < 256; y += 32) { g.fillStyle = '#b1aba0'; g.fillRect(62, y + 6, 132, 14); }
+  if (!slab) for (let y = 0; y < 256; y += 32) { g.fillStyle = '#b1aba0'; g.fillRect(62, y + 6, 132, 14); }
   for (const x of [89, 163]) { g.fillStyle = '#4a3529'; g.fillRect(x - 1, 0, 6, 256); g.fillStyle = '#d3d3d2'; g.fillRect(x, 0, 3, 256); }
   return tex(c);
 }
@@ -116,7 +121,7 @@ export const tower = () => facade((g, m, r) => {
   stains(g, 1024, 1024, r, 22, .15);
 });
 // rows (top to bottom): brick, cream render, white tile, grey cement. one storey each
-export const bungalow = () => facade((g, m, r) => {
+export const bungalow = (gate = true) => facade((g, m, r) => {
   for (let f = 0; f < 4; f++) {
     const y = f * 256;
     if (f === 0) { g.fillStyle = '#9c5a42'; g.fillRect(0, y, 1024, 256); for (let q = 0; q < 32; q++) for (let k = 0; k < 44; k++) { const v = r() * 34; g.fillStyle = `rgb(${142 + v},${74 + v * .7},${52 + v * .5})`; g.fillRect(k * 24 + (q % 2) * 12 - 6, y + q * 8, 22.5, 6.6); } }
@@ -124,7 +129,7 @@ export const bungalow = () => facade((g, m, r) => {
     g.fillStyle = '#6d675d'; g.fillRect(0, y + 226, 1024, 30);
     for (let b = 0; b < 4; b++) {
       const x = b * 256;
-      if (b === 1) { // iron gate with couplets
+      if (gate && b === 1) { // iron gate with couplets
         g.fillStyle = '#7d1f1a'; g.fillRect(x + 40, y + 30, 176, 226); g.fillStyle = '#a62b22'; g.fillRect(x + 48, y + 54, 76, 200); g.fillRect(x + 132, y + 54, 76, 200);
         g.fillStyle = '#d9b14a'; for (let i = 0; i < 3; i++) for (let k = 0; k < 6; k++) { g.beginPath(); g.arc(x + 62 + i * 24, y + 76 + k * 30, 3.6, 0, 7); g.arc(x + 146 + i * 24, y + 76 + k * 30, 3.6, 0, 7); g.fill(); }
         g.fillStyle = '#d3281e'; g.fillRect(x + 14, y + 52, 22, 170); g.fillRect(x + 220, y + 52, 22, 170); g.fillRect(x + 60, y + 6, 136, 22);
