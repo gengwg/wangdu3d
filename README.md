@@ -1,5 +1,7 @@
 # Wangdu in 3D · 三维望都
 
+**[Open it · 打开看看](https://gengwg.github.io/wangdu3d/)**
+
 A 3D model of Wangdu (望都), a county town in Hebei, China, that runs in the browser. Ride a bike, fly, take the train or follow a tour, in English or Chinese. Built with [Three.js](https://threejs.org), inspired by Roy Tan's [Singapore in 3D](https://sg3d.chazrt.com).
 
 河北望都县城的浏览器三维漫游：骑车、飞行、坐火车或跟着导览看，可切换中英文。
@@ -32,6 +34,8 @@ Streets, building outlines, railways, water and names come from OpenStreetMap. B
 
 街道、房屋轮廓、铁路、水系和地名来自 OpenStreetMap。楼高、外观、招牌、行人车辆和部分地标样式是推测或示意，地点卡片上有注明。
 
-## Data licence · 数据许可
+## Licence · 许可
+
+Code: [MIT](LICENSE).
 
 Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). `data/*.json` and `site/city.json` are available under the [Open Database License](https://opendatacommons.org/licenses/odbl/1-0/).
