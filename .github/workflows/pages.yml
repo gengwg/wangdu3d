@@ -18,6 +18,11 @@ jobs:
         run: for f in site/js/*.js; do node --check "$f"; done
       - name: city.json matches the map data
         run: node tools/build-city.mjs && git diff --exit-code --stat
+      # not in the deploy job: it can miss an artifact uploaded a moment before (actions/deploy-pages#451)
+      - uses: actions/upload-pages-artifact@v5
+        if: github.event_name != 'pull_request'
+        with:
+          path: site
   deploy:
     if: github.event_name != 'pull_request'
     needs: check
@@ -32,10 +37,6 @@ jobs:
     concurrency:
       group: pages
     steps:
-      - uses: actions/checkout@v7
       - uses: actions/configure-pages@v6
-      - uses: actions/upload-pages-artifact@v5
-        with:
-          path: site
       - id: deploy
         uses: actions/deploy-pages@v5
