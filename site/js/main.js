@@ -66,19 +66,21 @@ async function boot() {
     audio.start(); const prev = S.mode;
     fade(() => {
       S.mode = m; $('#start').classList.add('off'); $('#hud').classList.add('on'); press('#modes button', b => b.dataset.mode === m); bike.g.visible = m === 'ride'; card(null); S.seen = null; S.ly = S.lp = 0;
-      if (m === 'ride' && !keep) { if (prev === 'fly') { const q = city.grid.near(S.fx, S.fz, 400, notPath); if (q) { S.x = q.x; S.z = q.z; S.h = Math.atan2(q.dx, q.dz); S.v = 0; } } else if (prev === 'intro' || prev === 'train' || prev === 'tour') startRide(); }
+      if (m === 'ride' && !keep) { if (prev === 'fly') { const q = city.grid.near(S.fx, S.fz, 400, notPath); if (q) { S.h = Math.atan2(q.dx, q.dz); const w = Math.max(0, q.data.w / 2 - 1.3); S.x = q.x - Math.cos(S.h) * w; S.z = q.z + Math.sin(S.h) * w; S.v = 0; } } else if (prev === 'intro' || prev === 'train' || prev === 'tour') startRide(); }
       if (m === 'fly' && !keep) { if (prev === 'ride') { S.fx = S.x; S.fz = S.z; S.fy = 45; S.fh = S.h; S.fp = -.25; } else { const p = places[0]; S.fx = p.x - 620; S.fz = p.z + 560; S.fy = 170; S.fh = face(S.fx, S.fz, p.x - 200, p.z - 60); S.fp = -.28; } }
-      if (m === 'train') life.trains[0].d = trainStart; if (m === 'tour') { S.tour = -1; nextStop(); }
-      showKeys(); $('#sp').style.visibility = m === 'tour' ? 'hidden' : ''; $('#pad').style.display = m === 'ride' || m === 'fly' ? '' : 'none'; canvas.focus();
+      if (m === 'train') { const l = line; l.t.d = l.from; S.h2 = undefined; } if (m === 'tour') { S.tour = -1; nextStop(); }
+      showKeys(); $('#sp').style.visibility = m === 'tour' ? 'hidden' : ''; $('#pad').style.display = m === 'ride' || m === 'fly' ? '' : 'none'; $('#pad').classList.toggle('fly', m === 'fly'); for (const [k, ride, fly] of [['KeyS', '刹车', '后退'], ['KeyW', '蹬车', '前飞']]) { const b = $(`#pad [data-k=${k}]`); b.dataset.t = m === 'fly' ? fly : ride; b.textContent = t(b.dataset.t); } canvas.focus();
     });
   }
-  const startRide = () => { const [x, z] = ll(115.1452, 38.70625), q = city.grid.near(x, z, 200, s => s.data.major) || { x, z, dx: 1, dz: 0 }; let h = Math.atan2(q.dx, q.dz); if (Math.sin(h) < 0) h += Math.PI; const w = q.data ? q.data.w / 2 - 3.6 : 0; S.x = q.x - Math.cos(h) * w; S.z = q.z + Math.sin(h) * w; S.h = h; S.v = 0; };
-  let trainStart = 0; { const p = life.trains[0].path; let b = 1e9; for (let d = 0; d < p.len; d += 40) { const q = p.at(d), e = Math.hypot(q.x, q.z); if (e < b) { b = e; trainStart = d; } } trainStart = Math.max(20, trainStart - 1700); life.trains[0].d = trainStart; }
+  const startRide = () => { const [x, z] = ll(115.1452, 38.70625), q = city.grid.near(x, z, 200, s => s.data.major) || { x, z, dx: 1, dz: 0 }; let h = Math.atan2(q.dx, q.dz); if (Math.sin(h) < 0 && !q.data?.o) h += Math.PI; const w = q.data ? q.data.w / 2 - 1.3 : 0; S.x = q.x - Math.cos(h) * w; S.z = q.z + Math.sin(h) * w; S.h = h; S.v = 0; };
+  // ride along one line past its station, then start again
+  const lineAt = (t, [sx, sz], before, after) => { const p = t.path; let b = 1e9, at = 0; for (let d = 0; d < p.len; d += 40) { const q = p.at(d), e = Math.hypot(q.x - sx, q.z - sz); if (e < b) { b = e; at = d; } } return { t, from: Math.max(20, at - before), to: Math.min(p.len - 200, at + after) }; };
+  const line = lineAt(life.trains[0], [0, 0], 1700, 2600);
   const nextStop = () => { S.tour = (S.tour + 1) % places.length; S.tt = 0; card(places[S.tour]); };
   const go = p => { $('#dp').close(); if (S.mode === 'fly') fade(() => { flyTo(p); S.seen = p.n; if (p.t) card(p); }); else { if (S.mode !== 'ride') setMode('ride', true); fade(() => { rideTo(p); S.seen = p.n; if (p.t) setTimeout(() => card(p), 60); }); } };
 
   // ---------- input
-  addEventListener('keydown', e => { if (e.ctrlKey || e.metaKey || e.altKey || document.querySelector('dialog[open]')) return; if (S.mode === 'intro') return; keys.add(e.code); if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault(); if (e.repeat) return; if (e.code === 'Space' && S.mode === 'ride' && e.target.tagName !== 'BUTTON') audio.bell(); if (S.mode === 'tour' && e.code === 'ArrowRight') fade(nextStop); });
+  addEventListener('keydown', e => { if (e.ctrlKey || e.metaKey || e.altKey || document.querySelector('dialog[open]')) return; if (S.mode === 'intro') return; keys.add(e.code); if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault(); if (e.repeat) return; if (e.code === 'Space' && S.mode === 'ride' && e.target.tagName !== 'BUTTON') { audio.bell(); life.ring(S.x, S.z, S.h); } if (S.mode === 'tour' && e.code === 'ArrowRight') fade(nextStop); });
   addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => keys.clear());
   let drag = null; canvas.addEventListener('pointerdown', e => { drag = [e.clientX, e.clientY]; canvas.setPointerCapture(e.pointerId); canvas.focus(); });
   canvas.addEventListener('pointermove', e => { if (!drag) return; const dx = e.clientX - drag[0], dy = e.clientY - drag[1]; drag = [e.clientX, e.clientY]; const k = coarse ? .006 : .004; if (S.mode === 'fly') { S.fh += dx * k; S.fp = clamp(S.fp + dy * k, -1.45, 1.1); } else { S.ly = clamp(S.ly + dx * k, -2.6, 2.6); S.lp = clamp(S.lp + dy * k, -.8, .9); } S.look = performance.now(); });
@@ -86,7 +88,7 @@ async function boot() {
   $$('#pad button').forEach(b => { b.addEventListener('pointerdown', e => { e.preventDefault(); keys.add(b.dataset.k); b.setPointerCapture(e.pointerId); }); for (const t of ['pointerup', 'pointercancel']) b.addEventListener(t, () => keys.delete(b.dataset.k)); b.addEventListener('contextmenu', e => e.preventDefault()); });
   $$('[data-mode]').forEach(b => b.addEventListener('click', () => setMode(b.dataset.mode)));
   $$('[data-time]').forEach(b => b.addEventListener('click', () => { sky.apply(b.dataset.time); press('[data-time]', q => q === b); canvas.focus(); }));
-  const WX = [['clear', '晴'], ['rain', '雨'], ['snow', '雪']]; let wi = 0; $('#wx').addEventListener('click', e => { wi = (wi + 1) % 3; sky.apply(undefined, WX[wi][0]); e.target.dataset.t = WX[wi][1]; e.target.textContent = t(WX[wi][1]); e.target.setAttribute('aria-pressed', wi > 0); canvas.focus(); });
+  $$('[data-wx]').forEach(b => b.addEventListener('click', () => { sky.apply(undefined, b.dataset.wx); press('[data-wx]', q => q === b); canvas.focus(); }));
   $('#fire').addEventListener('click', e => { sky.fire = !sky.fire; if (sky.fire && sky.time === 'day') $('[data-time=night]').click(); e.target.setAttribute('aria-pressed', sky.fire); canvas.focus(); });
   $('#snd').addEventListener('click', e => { audio.start(); e.target.setAttribute('aria-pressed', audio.toggle()); canvas.focus(); });
   $('#places').addEventListener('click', () => { drawBig(); $('#dp').showModal(); }); $('#mini').addEventListener('click', () => { drawBig(); $('#dp').showModal(); }); $('#more').addEventListener('click', () => $('#da').showModal());
@@ -106,34 +108,38 @@ async function boot() {
   const pos = () => S.mode === 'ride' ? [S.x, S.z, S.h] : S.mode === 'fly' ? [S.fx, S.fz, S.fh] : [cam.position.x, cam.position.z, cam.rotation.y + Math.PI];
 
   // ---------- loop
-  const down = (...k) => k.some(q => keys.has(q)) ? 1 : 0; let last = performance.now(), slow = 0, frames = 0, ui = 0; const lk = new THREE.Vector3();
+  const down = (...k) => k.some(q => keys.has(q)) ? 1 : 0; let resize = false, last = performance.now(), slow = 0, frames = 0, ui = 0; const lk = new THREE.Vector3();
   const orbit = (p, t, T) => { const a = .55 + t / T * .75, d = p.d * 1.55 - t / T * p.d * .3; let y = p.d * .55 + 3; const x = p.x + Math.sin(a) * d, z = p.z + Math.cos(a) * d; y = Math.max(y, city.heightAt(x, z) + 1); cam.position.set(x, y, z); lk.set(p.x, p.d * .09, p.z); cam.lookAt(lk); };
   function tick(now) {
     const dt = Math.min(.05, (now - last) / 1000), raw = now - last; last = now; let high = false, speed = 0;
     if (S.mode === 'ride') {
       const up = down('KeyW', 'ArrowUp'), br = down('KeyS', 'ArrowDown'), turn = down('KeyA', 'ArrowLeft') - down('KeyD', 'ArrowRight'), max = down('ShiftLeft', 'ShiftRight') ? 15 : 7.5;
       if (up) S.v += (S.v < max ? 3.6 : -3) * dt; else S.v -= Math.sign(S.v) * Math.min(Math.abs(S.v), .9 * dt); if (br) S.v = S.v > .1 ? Math.max(0, S.v - 9 * dt) : Math.max(-1.4, S.v - 2 * dt);
-      S.st = lerp(S.st, turn, Math.min(1, dt * 5)); S.h += S.st * dt * clamp(Math.abs(S.v) * .55 + (up || br || turn ? .35 : 0), 0, 1.5) * (S.v < -.1 ? -1 : 1);
+      S.st = lerp(S.st, turn, Math.min(1, dt * 5)); { const turned = S.h + S.st * dt * clamp(Math.abs(S.v) * .55 + (up || br || turn ? .35 : 0), 0, 1.5) * (S.v < -.1 ? -1 : 1), f = h => life.solid(S.x + Math.sin(h) * .8, S.z + Math.cos(h) * .8, undefined, false), n = f(turned); if (n <= 0 || n < f(S.h)) S.h = turned; }
       const nx = S.x + Math.sin(S.h) * S.v * dt, nz = S.z + Math.cos(S.h) * S.v * dt, sg = Math.sign(S.v) || 1, b = (x, z) => city.blocked(x + Math.sin(S.h) * .9 * sg, z + Math.cos(S.h) * .9 * sg) || city.blocked(x, z) || Math.abs(x) > 5200 || z > 5400 || z < -7000;
-      if (!b(nx, nz) || city.blocked(S.x, S.z)) { S.x = nx; S.z = nz; } else if (!city.blocked(nx, S.z) && !city.blocked(nx + Math.sin(S.h) * .5, S.z)) { S.x = nx; S.v *= 1 - 2 * dt; } else if (!city.blocked(S.x, nz) && !city.blocked(S.x, nz + Math.cos(S.h) * .5)) { S.z = nz; S.v *= 1 - 2 * dt; } else S.v = 0;
+      const deep = (x, z) => Math.max(life.solid(x, z, undefined, false), life.solid(x + Math.sin(S.h) * .8, z + Math.cos(S.h) * .8, undefined, false)), d0 = deep(S.x, S.z), hit = (x, z) => { const d = deep(x, z); return d > 0 && d > d0 - 1e-4; };
+      const ox = S.x, oz = S.z; if (!hit(nx, nz) && (!b(nx, nz) || city.blocked(S.x, S.z))) { S.x = nx; S.z = nz; } else if (!hit(nx, S.z) && !city.blocked(nx, S.z) && !city.blocked(nx + Math.sin(S.h) * .5, S.z)) { S.x = nx; S.v *= 1 - 2 * dt; } else if (!hit(S.x, nz) && !city.blocked(S.x, nz) && !city.blocked(S.x, nz + Math.cos(S.h) * .5)) { S.z = nz; S.v *= 1 - 2 * dt; } else S.v = 0;
+      S.block = (up || br) && Math.hypot(S.x - ox, S.z - oz) < .1 * dt ? (S.block || 0) + dt : 0; life.push = S.block > .6 || life.push && (up || br) && Math.abs(S.v) < .5;
       if (!drag && now - (S.look || 0) > 1400 && Math.abs(S.v) > 1) { S.ly = lerp(S.ly, 0, dt * 2); S.lp = lerp(S.lp, 0, dt * 2); }
       S.bob += S.v * dt; const bo = calm ? 0 : Math.sin(S.bob * 1.9) * .012 * Math.min(1, S.v / 3); cam.position.set(S.x - Math.sin(S.h) * .3, 1.64 + bo, S.z - Math.cos(S.h) * .3); cam.rotation.set(-.1 + S.lp, S.h + Math.PI + S.ly, calm ? 0 : S.st * Math.min(1, S.v / 7) * .05);
-      bike.g.position.set(S.x, .24, S.z); bike.g.rotation.y = S.h; bike.bar.rotation.y = S.st * .32; bike.g.rotation.z = calm ? 0 : -S.st * Math.min(1, S.v / 7) * .05; bike.lamp.intensity = sky.night * 60; focus.set(S.x + Math.sin(S.h) * 45, 0, S.z + Math.cos(S.h) * 45); speed = S.v;
+      bike.g.position.set(S.x, .24, S.z); bike.g.rotation.y = S.h; bike.bar.rotation.y = S.st * .32; bike.g.rotation.z = calm ? 0 : -S.st * Math.min(1, S.v / 7) * .05; bike.lamp.intensity = sky.night * 30; focus.set(S.x + Math.sin(S.h) * 45, 0, S.z + Math.cos(S.h) * 45); speed = S.v;
     } else if (S.mode === 'fly') {
       const f = down('KeyW', 'ArrowUp') - down('KeyS', 'ArrowDown'), t = down('KeyA', 'ArrowLeft') - down('KeyD', 'ArrowRight'), u = down('KeyE', 'KeyR') - down('KeyQ', 'KeyF'), mx = (down('ShiftLeft', 'ShiftRight') ? 95 : 34) * clamp(S.fy / 60, .5, 2);
       S.fv = lerp(S.fv || 0, f * mx, dt * 2); S.st = lerp(S.st, t, dt * 4); S.fh += S.st * dt * .95; S.fu = lerp(S.fu || 0, u * mx * .6, dt * 3); S.fx = clamp(S.fx + Math.sin(S.fh) * S.fv * dt, -5600, 5600); S.fz = clamp(S.fz + Math.cos(S.fh) * S.fv * dt, -7200, 5600); S.fy = clamp(S.fy + S.fu * dt + Math.sin(S.fp) * S.fv * dt * .35, 3, 900); const g = city.heightAt(S.fx, S.fz); if (S.fy < g + 2) S.fy = lerp(S.fy, g + 2, .3);
       cam.position.set(S.fx, S.fy, S.fz); cam.rotation.set(S.fp, S.fh + Math.PI, calm ? 0 : S.st * .06); high = S.fy > 26; const d = Math.min(300, S.fy * 1.6); focus.set(S.fx + Math.sin(S.fh) * d, 0, S.fz + Math.cos(S.fh) * d); speed = Math.abs(S.fv);
-    } else if (S.mode === 'train') { const h = life.trainCam(cam); S.h2 = S.h2 === undefined ? h : S.h2 + Math.atan2(Math.sin(h - S.h2), Math.cos(h - S.h2)) * Math.min(1, dt * 3); cam.rotation.set(-.07 + S.lp, S.h2 + Math.PI + S.ly, 0); focus.set(cam.position.x + Math.sin(h) * 60, 0, cam.position.z + Math.cos(h) * 60); speed = life.trains[0].sp; if (life.trains[0].d > trainStart + 4300) { life.trains[0].d = trainStart; } }
+    } else if (S.mode === 'train') { const l = line, h = life.trainCam(cam, l.t); S.h2 = S.h2 === undefined ? h : S.h2 + Math.atan2(Math.sin(h - S.h2), Math.cos(h - S.h2)) * Math.min(1, dt * 3); cam.rotation.set(-.07 + S.lp, S.h2 + Math.PI + S.ly, 0); focus.set(cam.position.x + Math.sin(h) * 60, 0, cam.position.z + Math.cos(h) * 60); speed = l.t.sp; S.pass = life.oncoming(l.t, dt); if (l.t.d > l.to) { l.t.d = l.from; S.h2 = undefined; } }
     else { const T = 13; if (S.mode === 'tour') { S.tt += dt; if (S.tt > T) { S.tt = 0; fade(nextStop); } orbit(places[S.tour], calm ? T / 2 : S.tt, T); if (S.ly || S.lp) { cam.rotation.y += S.ly; cam.rotation.x += S.lp; } focus.set(places[S.tour].x, 0, places[S.tour].z); high = places[S.tour].d > 50; } else { const p = places[0], a = calm ? 2.2 : 2.2 + now * .00002; cam.position.set(p.x - 60 + Math.sin(a) * 430, 105, p.z + 40 + Math.cos(a) * 430); lk.set(p.x - 60, 8, p.z + 20); cam.lookAt(lk); focus.set(p.x, 0, p.z); high = true; } }
     const alt = cam.position.y; scene.fog.near = 130 + alt * 5; scene.fog.far = (sky.weather === 'clear' ? 2300 : 900) + alt * 14; if (sky.time === 'night') scene.fog.far *= .8;
-    sky.update(dt, cam, focus, high); life.update(dt, cam, focus, high);
-    const tn = life.trainPos().reduce((m, p) => Math.max(m, 1 - Math.hypot(p.x - cam.position.x, p.z - cam.position.z) / 260), 0); audio.set({ speed, high: high && S.mode === 'fly', night: sky.night, train: S.mode === 'train' ? .35 : Math.max(0, tn), wet: sky.weather === 'rain' ? 1 : 0 });
+    sky.update(dt, cam, focus, high); life.rider = S.mode === 'ride' ? [[S.x, S.z], [S.x + Math.sin(S.h) * .8, S.z + Math.cos(S.h) * .8]] : null; life.update(dt, cam, focus, high);
+    const tn = life.trainPos().reduce((m, p) => Math.max(m, 1 - Math.hypot(p.x - cam.position.x, p.z - cam.position.z) / 260), 0); audio.set({ speed, high: high && S.mode === 'fly', night: sky.night, train: S.mode === 'train' ? .35 + (S.pass || 0) * .65 : Math.max(0, tn), wet: sky.weather === 'rain' ? 1 : 0 });
+    if (resize) { resize = false; renderer.setPixelRatio(ratio); size(); } // resizing clears the canvas, so only do it right before drawing
     renderer.render(scene, cam);
     if (now - ui > 120) { ui = now; if (S.mode !== 'intro') hud(speed); }
-    frames++; slow += raw; if (frames === 70) { const avg = slow / 70; if (avg > 27 && avg < 400 && ratio > .7) { ratio = Math.max(.7, ratio * .84); renderer.setPixelRatio(ratio); size(); } S.fps = 1000 / avg; frames = slow = 0; }
+    frames++; slow += raw; if (frames === 70) { const avg = slow / 70; if (avg > 27 && avg < 400 && ratio > .7) { ratio = Math.max(.7, ratio * .84); resize = true; } S.fps = 1000 / avg; frames = slow = 0; }
     requestAnimationFrame(tick);
   }
   function hud(speed) {
+
     const [x, z, h] = pos(); drawMini(x, z, h); $('#speed b').textContent = Math.round(Math.abs(speed) * 3.6);
     let nm = ''; if (S.mode === 'tour') nm = placeText(places[S.tour]).n; else if (S.mode === 'train') nm = '京广铁路'; else { const q = city.grid.near(x, z, S.mode === 'fly' ? 120 : 16, s => s.data.n); nm = q ? q.data.n : ''; if (!nm && S.seen) { const p = places.find(q => q.n === S.seen); if (p && Math.hypot(p.x - x, p.z - z) < p.d * 2.5 + 40) nm = placeText(p).n; } if (!nm) { let b = 700; for (const p of city.places) { const d = Math.hypot(p[1] - x, p[2] - z); if (d < b) { b = d; nm = p[0]; } } } } $('#street').textContent = mapName(nm || '望都郊外');
     if (S.mode === 'ride' || S.mode === 'fly') { let n = null, b = 1e9; for (const p of places) { const d = Math.hypot(p.x - x, p.z - z) / (p.d * (S.mode === 'fly' ? 2.6 : 1.5) + 14); if (d < 1 && d < b) { b = d; n = p; } } if (n && n.n !== S.seen) { S.seen = n.n; card(n); } else if (!n && S.seen) { const p = places.find(q => q.n === S.seen); if (!p || Math.hypot(p.x - x, p.z - z) > p.d * 4 + 60) { S.seen = null; card(null); } } }

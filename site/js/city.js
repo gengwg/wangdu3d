@@ -69,6 +69,7 @@ export async function buildCity(scene, data, step) {
   const walk = new Builder(), kerb = new Builder(), minor = new Builder(), maj = new Builder(), dirt = new Builder(), foot = new Builder(), white = new Builder(), yellow = new Builder(), dash = new Builder(), zebra = new Builder();
   const disc = (b, x, z, rad, s, c) => { const p = []; for (let i = 0; i < 14; i++) p.push(x + Math.cos(i / 14 * 6.283) * rad, z + Math.sin(i / 14 * 6.283) * rad); b.poly(p, 0, s, c); };
   city.lights = [];
+  const fences = new Map(); city.fence = new SegGrid(60); // railings between car and bike lanes
   for (const r of roads) {
     const caps = (b, w, s, c) => { disc(b, r.p[0], r.p[1], w / 2, s, c); disc(b, r.p.at(-2), r.p.at(-1), w / 2, s, c); };
     if (r.c === 'track') { ribbon(dirt, r.p, r.w, 0, { vScale: 6 }); continue; }
@@ -81,7 +82,6 @@ export async function buildCity(scene, data, step) {
       let ow = 8; for (const o of nodeRoads.get(n.id)) if (o.r !== r && o.r.major) ow = Math.max(ow, o.r.w / 2);
       cuts.push([n.s - ow - 6, n.s + ow + 6]);
       for (const sg of [-1, 1]) { const s = n.s + sg * (ow + 3.4); if (s > 3 && s < r.path.len - 3) ribbon(zebra, sliceP(r.path, s - 1.9, s + 1.9), r.w - 1, 0, { uScale: (r.w - 1) / 1.1, vScale: 4 }); }
-      if (arms.get(n.id) >= 4 && !city.lights.some(l => l.id === n.id)) { const q = r.path.at(n.s); city.lights.push({ id: n.id, x: q.x, z: q.z, dx: q.dx, dz: q.dz, r: r.w / 2 + 3 }); }
     }
     cuts.sort((a, b) => a[0] - b[0]); let e = 0;
     for (const [a, b2] of cuts) {
@@ -91,8 +91,21 @@ export async function buildCity(scene, data, step) {
         if (r.w > 9) for (const s of [-1, 1]) ribbon(white, seg, .15, 0, { off: s * (h - 2.6) });
         if (r.w >= 16) for (const s of [-1, 1]) ribbon(dash, seg, .15, 0, { off: s * (h - 2.6) / 2, uScale: 1, vScale: 9 });
         if (r.o) ribbon(dash, seg, .15, 0, { uScale: 1, vScale: 9 });
+        if (r.c !== 'motorway' && r.w > (r.o ? 9 : 16)) { // open again wherever a side street comes in
+          const gaps = r.nodes.filter(n => n.use >= 3).map(n => [n.s - 9, n.s + 9]).filter(g => g[1] > e && g[0] < a).sort((p, q) => p[0] - q[0]); let f = e + 2; for (const [g0, g1] of [...gaps, [a - 2, a]]) { if (g0 - f > 8) for (const s of r.o ? [1] : [-1, 1]) { const p = sliceP(r.path, f, g0), off = s * (h - 2.6); let acc = 0; for (let i = 0; i < p.length - 2; i += 2) { const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], l = Math.hypot(dx, dz); if (l < .05) continue; const nx = -dz / l * off, nz = dx / l * off, A = [p[i] + nx, p[i + 1] + nz], B = [p[i + 2] + nx, p[i + 3] + nz], k = Math.floor(A[0] / 400) + ',' + Math.floor(A[1] / 400); let b = fences.get(k); if (!b) fences.set(k, b = new Builder()); b.quad([A[0], 0, A[1]], [B[0], 0, B[1]], [B[0], 1.12, B[1]], [A[0], 1.12, A[1]], [acc / 3, 0, (acc + l) / 3, 1]); acc += l; city.fence.add(A[0], A[1], B[0], B[1], 1); } } f = Math.max(f, g1); }
+        }
       }
       e = Math.max(e, b2);
+    }
+  }
+  { // signals: nodes of one physical junction (dual carriageways give several) are grouped, then its arms are counted
+    const seen = new Set(), at = new Map(); for (const r of roads) if (r.major) for (const n of r.nodes) if (arms.get(n.id) >= 3 && !at.has(n.id)) { const q = r.path.at(n.s, {}); at.set(n.id, [q.x, q.z]); }
+    for (const [id, [x0, z0]] of [...at].sort((p, q) => arms.get(q[0]) - arms.get(p[0]))) {
+      if (seen.has(id)) continue; const ids = [...at].filter(([k, p]) => !seen.has(k) && Math.hypot(p[0] - x0, p[1] - z0) < 38).map(e => e[0]); ids.forEach(k => seen.add(k));
+      const x = ids.reduce((s, k) => s + at.get(k)[0], 0) / ids.length, z = ids.reduce((s, k) => s + at.get(k)[1], 0) / ids.length; let R = 0, big = false; const out = [];
+      for (const k of ids) for (const { r, s } of nodeRoads.get(k)) { if (!r.major || r.c === 'motorway') continue; const [px, pz] = at.get(k), d0 = Math.hypot(px - x, pz - z); R = Math.max(R, d0 + r.w / 2); big ||= /trunk|primary|secondary/.test(r.c);
+        for (const e of [-1, 1]) { const s1 = s + e * 34; if (s1 < -20 || s1 > r.path.len + 20) continue; const q = r.path.at(s1, {}), d = Math.hypot(q.x - x, q.z - z); if (d < d0 + 12) continue; const a = Math.atan2(q.x - x, q.z - z), old = out.find(o => Math.cos(o.a - a) > .82); if (old) old.w = Math.max(old.w, r.w); else out.push({ a, w: r.w }); } }
+      if (out.length < 3 || out.length < 4 && !big) continue; const main = out.reduce((m, o) => o.w > m.w ? o : m); city.lights.push({ id, x, z, R: R + 6.5, a: main.a, arms: out });
     }
   }
   const stripe = (w, h, f) => { const c = document.createElement('canvas'); c.width = w; c.height = h; f(c.getContext('2d')); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
@@ -102,17 +115,19 @@ export async function buildCity(scene, data, step) {
   layer(yellow, std(null, .8, { color: 0xe0b23a })); layer(white, std(null, .8, { color: 0xe8e8e4 }));
   layer(dash, std(stripe(4, 64, g => { g.fillStyle = '#eee'; g.fillRect(0, 0, 4, 26); }), .8, { transparent: false, alphaTest: .5 }));
   layer(zebra, std(stripe(32, 4, g => { g.fillStyle = '#eee'; g.fillRect(0, 0, 16, 4); }), .8, { alphaTest: .5 }));
+  { const m = new THREE.MeshStandardMaterial({ map: T.railing(), alphaTest: .4, side: THREE.DoubleSide, roughness: .5 }); for (const b of fences.values()) { const q = new THREE.Mesh(b.build(), m); q.castShadow = true; scene.add(q); } }
   city.flatOrder = () => order++;
   await step(.3, '铺设街道，划好斑马线');
 
   // ---------- railway
   const railGrid = new SegGrid(60); city.railGrid = railGrid;
-  const bed = new Builder(), bank = new Builder(), conc = new Builder();
+  const trackGrid = new SegGrid(60); city.trackGrid = trackGrid; // every track, bridges and viaducts included; railGrid only has the embankments
+  const bed = new Builder(), slab = new Builder(), bank = new Builder(), conc = new Builder();
   const rails = data.rails.map(r => ({ ...r, p: M(r.p) })).filter(r => r.p.some((v, i) => i % 2 === 0 && Math.abs(v) < 7000));
   city.railGaps = [];
   for (const r of rails) {
-    const hsr = r.n.includes('雄忻') || r.p[1] < -4000, h = hsr ? HSRH : RAILH, P = new Path(r.p); r.h = h;
-    ribbon(bed, r.p, 5.2, h, { uScale: 1, vScale: 4.8 });
+    const hsr = r.n.includes('雄忻') || r.p[1] < -4000, h = hsr ? HSRH : RAILH, P = new Path(r.p); r.h = h; for (let i = 0; i < r.p.length - 2; i += 2) trackGrid.add(r.p[i], r.p[i + 1], r.p[i + 2], r.p[i + 3], r);
+    ribbon(r.h === HSRH ? slab : bed, r.p, 5.2, h, { uScale: 1, vScale: 4.8 });
     const cuts = [];
     if (hsr && r.b) { for (let s = 10; s < P.len; s += 32) { const q = P.at(s); if (Math.abs(q.x) < 7000 && Math.abs(q.z) < 7000) conc.box(q.x, h / 2 - 1, q.z, 3.4, h - 2, 1.8, 0xc9c8c4, Math.atan2(q.dx, q.dz)); } cuts.push([0, P.len]); }
     else for (let i = 0; i < r.p.length - 2; i += 2) {
@@ -150,7 +165,7 @@ export async function buildCity(scene, data, step) {
     }
   }
   const mesh = (b, mat, cast = true) => { if (!b.count) return; mat.vertexColors = true; const m = new THREE.Mesh(b.build(), mat); m.castShadow = cast; m.receiveShadow = true; scene.add(m); return m; };
-  mesh(bed, std(T.ballast())); mesh(bank, std(tGrass, .95, { side: THREE.DoubleSide }), false); mesh(conc, std(tConc));
+  mesh(bed, std(T.ballast())); mesh(slab, std(T.ballast(true))); mesh(bank, std(tGrass, .95, { side: THREE.DoubleSide }), false); mesh(conc, std(tConc));
   // join 京广线 ways end to end for trains
   const chain = (name) => {
     const segs = rails.filter(r => r.n === name && !r.s).map(r => r.p.slice()), out = [], K = (x, z) => Math.round(x) + ',' + Math.round(z);
@@ -162,7 +177,7 @@ export async function buildCity(scene, data, step) {
   await step(.42, '架起京广铁路');
 
   // ---------- buildings
-  const F = { 0: T.bungalow(), 1: T.walkup(), 2: T.tower(), 3: T.upper(), 4: T.shed(), 5: T.civic(), shop: T.shopfront() };
+  const F = { 0: T.bungalow(false), gate: T.bungalow(), 1: T.walkup(), 2: T.tower(), 3: T.upper(), 4: T.shed(), 5: T.civic(), shop: T.shopfront() };
   await step(.5, '粉刷墙面，贴春联');
   const mats = {};
   for (const k in F) { mats[k] = new THREE.MeshStandardMaterial({ map: F[k].map, emissiveMap: F[k].emissiveMap, emissive: 0xffffff, emissiveIntensity: 0, roughness: k == 2 || k == 5 ? .6 : .85, vertexColors: true, side: THREE.DoubleSide }); city.night.push([mats[k], k === 'shop' ? 1.25 : .95]); }
@@ -177,7 +192,7 @@ export async function buildCity(scene, data, step) {
   const STEEL = [0xc4473a, 0xcf5a4c, 0xb8392f, 0xc4473a, 0x3f74b8, 0x4a82c4, 0x9aa3a8], WALL = [0xffffff, 0xf4ead8, 0xeae6de, 0xf6e2cc, 0xe2e6e6, 0xf2ddd0];
   city.shops = 0; city.clear = []; // discs kept free of generated buildings
   const skip = data.skip || [];
-  let bi = 0;
+  let bi = 0; const houses = [];
   for (const d of data.blds) {
     if (++bi % 1500 === 0) await step(.5 + .3 * bi / data.blds.length, '一砖一瓦盖房子');
     const [k, fl, seed] = d, p = []; for (let i = 3; i < d.length; i++) p.push(d[i] / 10);
@@ -219,6 +234,7 @@ export async function buildCity(scene, data, step) {
         }
       }
     }
+    if (k === 0 && R > 3.2) houses.push([p, tint, row, r()]);
     if (gable) {
       const e = i => [p[i * 2], p[i * 2 + 1]], l0 = Math.hypot(p[2] - p[0], p[3] - p[1]), l1 = Math.hypot(p[4] - p[2], p[5] - p[3]), s = l0 >= l1 ? 0 : 1, Wd = Math.min(l0, l1), LL = Math.max(l0, l1);
       const A = e(s), B = e(s + 1), C = e((s + 2) % 4), D = e((s + 3) % 4), rise = clamp(Wd * .13, .5, 2.6), m1 = [(B[0] + C[0]) / 2, (B[1] + C[1]) / 2], m0 = [(A[0] + D[0]) / 2, (A[1] + D[1]) / 2], ov = 1.05;
@@ -235,6 +251,12 @@ export async function buildCity(scene, data, step) {
         for (let s = -bl / 3; s <= bl / 3; s += bl / 3) { const x = cx + dx * s, z = cz + dz * s; if (pip(x, z, p)) get(cx, cz, 'plain').box(x - dz * 2, H + 1.1, z + dx * 2, 2.6, 2.2, 2.6, 0xd9d1c1, Math.atan2(dx, dz)); }
       } else if (k === 2) { const s = clamp(R * .3, 2, 5); roof.box(cx, H + 2.3, cz, s * 1.7, 4.6, s, 0xcdb594); roof.box(cx, H + 4.8, cz, s * 2.1, .4, s * 1.35, 0x8d5f49); }
     }
+  }
+  for (const [p, tint, row, u] of houses) { // one front gate, on the longest wall that looks south or on to a lane
+    let best = null; const n = p.length / 2;
+    for (let i = 0; i < n; i++) { const ax = p[i * 2], az = p[i * 2 + 1], bx = p[(i + 1) % n * 2], bz = p[(i + 1) % n * 2 + 1], L = Math.hypot(bx - ax, bz - az); if (L < 3.6) continue; const nx = (bz - az) / L, nz = -(bx - ax) / L, mx = (ax + bx) / 2 + nx * 2.5, mz = (az + bz) / 2 + nz * 2.5, open = !(bgrid.get(Math.floor(mx / 40) + ',' + Math.floor(mz / 40)) || []).some(q => q.p !== p && pip(mx, mz, q.p)), v = L + (open ? 12 : 0) + nz * 5; if (!best || v > best[0]) best = [v, ax, az, bx, bz, L, nx, nz]; }
+    if (!best) continue; const [, ax, az, bx, bz, L, nx, nz] = best, t = L > 7 ? .5 + (u < .5 ? -1 : 1) * 1.65 / L : .5, g = 1.62 / L, at = (q, y) => [ax + (bx - ax) * q + nx * .05, y, az + (bz - az) * q + nz * .05];
+    get(ax, az, 'gate').quad(at(t + g, 0), at(t - g, 0), at(t - g, 3.24), at(t + g, 3.24), [.25, 1 - (row + 1) / 4 + .004, .5, 1 - row / 4 - .004], tint);
   }
   for (const b of chunks.values()) { const m = new THREE.Mesh(b.build(), mats[b.k]); m.castShadow = b.k !== 'shop'; m.receiveShadow = true; scene.add(m); }
   city.chunks = chunks.size;
