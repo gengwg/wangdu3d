@@ -110,12 +110,14 @@ async function boot() {
   // ---------- loop
   const down = (...k) => k.some(q => keys.has(q)) ? 1 : 0; let resize = false, last = performance.now(), slow = 0, frames = 0, ui = 0; const lk = new THREE.Vector3();
   const orbit = (p, t, T) => { const a = .55 + t / T * .75, d = p.d * 1.55 - t / T * p.d * .3; let y = p.d * .55 + 3; const x = p.x + Math.sin(a) * d, z = p.z + Math.cos(a) * d; y = Math.max(y, city.heightAt(x, z) + 1); cam.position.set(x, y, z); lk.set(p.x, p.d * .09, p.z); cam.lookAt(lk); };
+  const clear = h => { const s = Math.sin(h), c = Math.cos(h); for (let e = .9; e < 1.8 + S.v * .45; e += .7) for (const k of [-.45, 0, .45]) if (city.blocked(S.x + s * e + c * k, S.z + c * e - s * k)) return false; return true; }; // room for the bike ahead
   function tick(now) {
     const dt = Math.min(.05, (now - last) / 1000), raw = now - last; last = now; let high = false, speed = 0;
     if (S.mode === 'ride') {
       const up = down('KeyW', 'ArrowUp'), br = down('KeyS', 'ArrowDown'), turn = down('KeyA', 'ArrowLeft') - down('KeyD', 'ArrowRight'), max = down('ShiftLeft', 'ShiftRight') ? 15 : 7.5;
       if (up) S.v += (S.v < max ? 3.6 : -3) * dt; else S.v -= Math.sign(S.v) * Math.min(Math.abs(S.v), .9 * dt); if (br) S.v = S.v > .1 ? Math.max(0, S.v - 9 * dt) : Math.max(-1.4, S.v - 2 * dt);
       S.st = lerp(S.st, turn, Math.min(1, dt * 5)); { const turned = S.h + S.st * dt * clamp(Math.abs(S.v) * .55 + (up || br || turn ? .35 : 0), 0, 1.5) * (S.v < -.1 ? -1 : 1), f = h => life.solid(S.x + Math.sin(h) * .8, S.z + Math.cos(h) * .8, undefined, false), n = f(turned); if (n <= 0 || n < f(S.h)) S.h = turned; }
+      if (!br && (up || S.v > .5) && !clear(S.h)) { const w = turn || 1; for (let a = .15; a < 3; a += .15) { const k = clear(S.h + a * w) ? w : clear(S.h - a * w) ? -w : 0; if (k) { S.h += k * Math.min(a, 2.6 * dt); break; } } } // follow a wall instead of stopping against it
       const nx = S.x + Math.sin(S.h) * S.v * dt, nz = S.z + Math.cos(S.h) * S.v * dt, sg = Math.sign(S.v) || 1, b = (x, z) => city.blocked(x + Math.sin(S.h) * .9 * sg, z + Math.cos(S.h) * .9 * sg) || city.blocked(x, z) || Math.abs(x) > 5200 || z > 5400 || z < -7000;
       const deep = (x, z) => Math.max(life.solid(x, z, undefined, false), life.solid(x + Math.sin(S.h) * .8, z + Math.cos(S.h) * .8, undefined, false)), d0 = deep(S.x, S.z), hit = (x, z) => { const d = deep(x, z); return d > 0 && d > d0 - 1e-4; };
       const ox = S.x, oz = S.z; if (!hit(nx, nz) && (!b(nx, nz) || city.blocked(S.x, S.z))) { S.x = nx; S.z = nz; } else if (!hit(nx, S.z) && !city.blocked(nx, S.z) && !city.blocked(nx + Math.sin(S.h) * .5, S.z)) { S.x = nx; S.v *= 1 - 2 * dt; } else if (!hit(S.x, nz) && !city.blocked(S.x, nz) && !city.blocked(S.x, nz + Math.cos(S.h) * .5)) { S.z = nz; S.v *= 1 - 2 * dt; } else S.v = 0;
