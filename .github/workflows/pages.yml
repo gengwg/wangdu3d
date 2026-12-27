@@ -15,7 +15,7 @@ jobs:
         with:
           node-version: 24
       - name: Scripts parse
-        run: for f in site/js/*.js; do node --check "$f"; done
+        run: for f in site/js/*.js; do node --input-type=module --check < "$f"; done
       - name: city.json matches the map data
         run: node tools/build-city.mjs && git diff --exit-code --stat
       # not in the deploy job: it can miss an artifact uploaded a moment before (actions/deploy-pages#451)
