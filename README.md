@@ -2,7 +2,7 @@
 
 **[Open it · 打开看看](https://wangdu.getmuyu.com)**
 
-A 3D model of Wangdu (望都), a county town in Hebei, China, that runs in the browser. Ride a bike, fly, take the train or follow a tour, in English or Chinese. Built with [Three.js](https://threejs.org), inspired by Roy Tan's [Singapore in 3D](https://sg3d.chazrt.com).
+A 3D model of Wangdu (望都), a county town in Hebei, China, that runs in the browser. Ride a bike, fly, take the train or follow a tour, in English or Chinese. Built with [Three.js](https://threejs.org), inspired by Roy Tan's [Singapore in 3D](https://sg3d.chazrt.com). Its siblings are [Paris](https://github.com/gengwg/paris3d), [Budapest](https://github.com/gengwg/budapest3d), [Oslo](https://github.com/gengwg/oslo3d), [Geneva](https://github.com/gengwg/geneva3d), [Warsaw](https://github.com/gengwg/warsaw3d), [Fremont](https://github.com/gengwg/fremont3d) and [Baoding](https://github.com/gengwg/baoding3d).
 
 河北望都县城的浏览器三维漫游：骑车、飞行、坐火车或跟着导览看，可切换中英文。
 
